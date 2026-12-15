@@ -38,13 +38,16 @@ function init() {
   });
 
   // Listen for updates from background
-  chrome.runtime.onMessage.addListener((message) => {
+  function onBatchMessage(message) {
     if (message.type === 'BULK_CLIP_UPDATE') {
       handleUpdate(message.data);
     } else if (message.type === 'BULK_CLIP_COMPLETE') {
+      // A finished popup must never apply its auto-close setting to a retry.
+      chrome.runtime.onMessage.removeListener(onBatchMessage);
       handleComplete(message.data);
     }
-  });
+  }
+  chrome.runtime.onMessage.addListener(onBatchMessage);
 
   // Event listeners
   closeCompletedBtn.addEventListener('click', closeCompletedTabs);
@@ -74,8 +77,12 @@ function handleUpdate(data) {
 
   // Auto-close if enabled and successful
   if (autoCloseTabs && status === 'success') {
-    setTimeout(() => {
-      chrome.tabs.remove(tabId).catch(() => {});
+    const savedUrl = tabsState[tabId].url;
+    setTimeout(async () => {
+      const current = await chrome.tabs.get(tabId).catch(() => null);
+      if (autoCloseTabs && savedUrl && current?.url === savedUrl) {
+        await chrome.tabs.remove(tabId).catch(() => {});
+      }
     }, 500);
   }
 }
@@ -83,7 +90,6 @@ function handleUpdate(data) {
 // Handle bulk clip complete
 function handleComplete(data) {
   updateStats();
-  closeCompletedBtn.disabled = false;
 }
 
 // Render tabs list
@@ -127,11 +133,11 @@ function renderTabItem(tab) {
   const statusClass = tab.status;
   const statusLabel = getStatusLabel(tab.status);
   const processingLabel = tab.processingType ? PROCESSING_LABELS[tab.processingType] || tab.processingType : '';
-  const favicon = tab.favicon || 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect fill="%23ddd" width="16" height="16" rx="2"/></svg>';
+  const favicon = tab.favicon || 'icons/icon16.png';
 
   return `
     <div class="tab-item ${statusClass}" data-tab-id="${tab.tabId}">
-      <img class="tab-favicon" src="${favicon}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect fill=%22%23ddd%22 width=%2216%22 height=%2216%22 rx=%222%22/></svg>'">
+      <img class="tab-favicon" src="${escapeHtml(favicon)}" alt="">
       <div class="tab-info">
         <div class="tab-title" title="${escapeHtml(tab.title || 'Untitled')}">${escapeHtml(tab.title || 'Untitled')}</div>
         <div class="tab-url" title="${escapeHtml(tab.url || '')}">${escapeHtml(truncateUrl(tab.url || ''))}</div>
@@ -229,7 +235,7 @@ function truncateUrl(url) {
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, '&quot;');
 }
 
 // Start

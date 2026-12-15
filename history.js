@@ -116,6 +116,7 @@ function setupActionButtons(container) {
 }
 
 function updateStats(clips) {
+  clips = clips.filter(clip => clip.type !== 'bulk-clip-tabs');
   const now = new Date();
   const today = now.toISOString().split('T')[0];
   const weekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);

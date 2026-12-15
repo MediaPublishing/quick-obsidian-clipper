@@ -4,7 +4,7 @@ const html = await response.text();
 const title = html.match(/<title>(.*?)<\/title>/)?.[1];
 const publishedVersion = html.match(/>Version<\/div><div[^>]*>([^<]+)<\/div>/)?.[1];
 const updated = html.match(/>Updated<\/div><div[^>]*>([^<]+)<\/div>/)?.[1];
-const expectedVersion = '2.4.17';
+const expectedVersion = '2.4.18';
 
 if (!response.ok) throw new Error(`Store returned HTTP ${response.status}`);
 if (publishedVersion !== expectedVersion) {

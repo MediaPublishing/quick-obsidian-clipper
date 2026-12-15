@@ -533,16 +533,16 @@ async function handleContentExtracted(data, tab) {
     const filename = createFilename(classifiedData, settings);
 
     // Download file
-    const downloadId = await downloadFile(markdown, filename, settings.saveLocation);
+    const saved = await downloadFile(markdown, filename, settings.saveLocation);
 
     // Log to history
     await logToHistory({
       url: classifiedData.url,
       title: classifiedData.title,
-      filename: filename,
+      filename: saved.filename,
       timestamp: new Date().toISOString(),
       status: 'success',
-      downloadId: downloadId
+      downloadId: saved.id
     });
 
     // Show notification
@@ -555,7 +555,7 @@ async function handleContentExtracted(data, tab) {
       showClippedBadge(tab.id).catch(() => {});
     }
 
-    return { filename, downloadId };
+    return { filename: saved.filename, downloadId: saved.id };
 
   } catch (error) {
     console.error('Clipping failed:', error);
@@ -1258,71 +1258,70 @@ function createFilename(data, settings) {
 }
 
 // Download file using Chrome downloads API
+// The download ID confirms acceptance only. Subscribe before querying so even
+// tiny Markdown files that finish before the callback are accounted for.
+function waitForDownload(id) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    // Recheck long downloads even if the worker misses a state transition.
+    const poll = setInterval(check, 10000);
+    // A paused download may still finish. Keep it pending until Chrome reports
+    // a terminal state so a retry cannot race the original file.
+    function finish(error, item) {
+      if (settled) return;
+      settled = true;
+      clearInterval(poll);
+      chrome.downloads.onChanged.removeListener(onChange);
+      if (error) reject(error);
+      else resolve(item);
+    }
+    async function check() {
+      try {
+        const [item] = await chrome.downloads.search({ id });
+        if (!item || item.state === 'interrupted' || (item.state === 'complete' && item.exists === false)) {
+          finish(new Error('Download interrupted or removed.'));
+        }
+        else if (item.state === 'complete') finish(null, item);
+      } catch (error) { finish(error); }
+    }
+    function onChange(delta) {
+      if (delta.id !== id) return;
+      if (delta.state?.current === 'interrupted') finish(new Error('Download interrupted.'));
+      if (delta.state?.current === 'complete') check();
+    }
+    chrome.downloads.onChanged.addListener(onChange);
+    check();
+  });
+}
+
 async function downloadFile(content, filename, folder) {
   const safeFolder = normalizeDownloadFolder(folder);
-  const downloadPath = `${safeFolder}/${filename}`;
-
-  return new Promise((resolve, reject) => {
-    // Use data URL instead of blob URL (service workers don't support URL.createObjectURL)
-    const dataUrl = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(content);
-
+  const id = await new Promise((resolve, reject) => {
     chrome.downloads.download({
-      url: dataUrl,
-      filename: downloadPath,
-      conflictAction: 'uniquify'  // Auto-rename if exists
-    }, (downloadId) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        console.log('Downloaded with ID:', downloadId);
-
-        chrome.storage.local.get(['settings'], (result) => {
-          const settings = result.settings || DEFAULT_SETTINGS;
-          settings.lastDownloadId = downloadId;
-          chrome.storage.local.set({ settings });
-        });
-
-        // Wait a moment for Chrome to populate the download item, then get the path
-        setTimeout(() => {
-          chrome.downloads.search({ id: downloadId }, (items) => {
-            if (items && items.length > 0) {
-              const fullPath = items[0].filename;
-              console.log('Full download path:', fullPath);
-
-              // Extract the base directory (everything before the filename)
-              const pathParts = fullPath.split('/');
-              pathParts.pop(); // Remove filename
-              const basePath = pathParts.join('/');
-
-              console.log('Base download directory:', basePath);
-
-              // Store the actual download location in settings
-              chrome.storage.local.get(['settings'], (result) => {
-                const settings = result.settings || DEFAULT_SETTINGS;
-                if (settings.actualDownloadPath !== basePath) {
-                  settings.actualDownloadPath = basePath;
-                  chrome.storage.local.set({ settings }, () => {
-                    console.log('Updated actualDownloadPath:', basePath);
-                  });
-
-                  // Also store in a dedicated key for easy access by sync script
-                  chrome.storage.local.set({
-                    clipperDownloadPath: basePath
-                  }, () => {
-                    console.log('Stored download path for sync script access');
-                  });
-                }
-              });
-            } else {
-              console.warn('Could not find download item:', downloadId);
-            }
-          });
-        }, 500); // Wait 500ms for Chrome to populate the download info
-
-        resolve(downloadId);
-      }
+      url: 'data:text/markdown;charset=utf-8,' + encodeURIComponent(content),
+      filename: safeFolder + '/' + filename,
+      conflictAction: 'uniquify'
+    }, downloadId => {
+      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+      else if (!Number.isInteger(downloadId)) reject(new Error('Download not accepted.'));
+      else resolve(downloadId);
     });
   });
+  const item = await waitForDownload(id);
+  // Location hints are optional. A failed hint write must not retry a saved file.
+  try {
+    const settings = await getSettings();
+    if (settings.saveLocation === safeFolder) {
+      const path = item.filename || '';
+      const dir = path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'), 0)) || null;
+      settings.actualDownloadPath = dir;
+      settings.lastDownloadId = id;
+      await chrome.storage.local.set({ settings, clipperDownloadPath: dir });
+    }
+  } catch (error) {
+    console.warn('Could not update download location:', error.message);
+  }
+  return { id, filename: item.filename?.split(/[\\/]/).pop() || filename };
 }
 
 // Log clip to history
@@ -1841,6 +1840,30 @@ async function injectScriptFilesWithNavigationRetry(tabId, files, label) {
 
 // Track pending extractions by tab ID
 const pendingExtractions = new Map();
+
+// CONTENT_EXTRACTED arrives separately from the script injection result.
+// Claim it before injecting so only this caller starts and awaits the save.
+async function extractForClip(tabId, originalUrl) {
+  if (pendingExtractions.has(tabId)) throw new Error('Tab already being clipped.');
+  let timer;
+  const extracted = new Promise((resolve, reject) => {
+    pendingExtractions.set(tabId, { resolve, reject, originalUrl });
+    timer = setTimeout(() => reject(new Error('Content extraction timed out.')), 25000);
+  });
+  const onRemoved = id => {
+    if (id === tabId) pendingExtractions.get(id)?.reject(new Error('Tab closed during extraction.'));
+  };
+  chrome.tabs.onRemoved.addListener(onRemoved);
+  try {
+    const [data] = await Promise.all([extracted, injectContentScript(tabId)]);
+    if (!data?.url) throw new Error('No page returned by the extractor.');
+    return data;
+  } finally {
+    clearTimeout(timer);
+    chrome.tabs.onRemoved.removeListener(onRemoved);
+    pendingExtractions.delete(tabId);
+  }
+}
 const perplexityFallbackTimers = new Map();
 
 function clearPerplexityFallback(tabId) {
@@ -2362,7 +2385,7 @@ async function handlePaywalledSite(tab) {
       console.error('Failed to submit form:', fillResult);
       showNotification('Archive Failed', 'Could not submit URL to archive.ph', 'icons/icon48.png');
       try { await chrome.tabs.remove(archiveTab.id); } catch (e) {}
-      return;
+      throw new Error('Archive submission failed.');
     }
 
     // Wait for form submission to process
@@ -2383,8 +2406,7 @@ async function handlePaywalledSite(tab) {
       try {
         await chrome.tabs.get(archiveTab.id);
       } catch (e) {
-        console.log('Archive tab was closed');
-        return;
+        throw new Error('Archive tab was closed.');
       }
 
       // Check if archiving is complete (page shows "archived X ago")
@@ -2420,38 +2442,9 @@ async function handlePaywalledSite(tab) {
     console.warn('Archive content may not be fully loaded, but attempting extraction...');
   }
 
-  // Create a promise that resolves when content is extracted
-  const extractionPromise = new Promise((resolve, reject) => {
-    const timeoutId = setTimeout(() => {
-      pendingExtractions.delete(archiveTab.id);
-      reject(new Error('Content extraction timed out'));
-    }, 30000); // 30 second timeout
-
-    pendingExtractions.set(archiveTab.id, {
-      resolve: (data) => {
-        clearTimeout(timeoutId);
-        pendingExtractions.delete(archiveTab.id);
-        resolve(data);
-      },
-      reject: (error) => {
-        clearTimeout(timeoutId);
-        pendingExtractions.delete(archiveTab.id);
-        reject(error);
-      },
-      originalUrl: tab.url // Store original URL for the clipping record
-    });
-  });
-
-  // Inject content script into archive page
   try {
-    await injectContentScript(archiveTab.id);
-
-    // Wait for extraction to complete
-    await extractionPromise;
-    console.log('Archive content extraction completed');
-
-  } catch (error) {
-    console.error('Archive extraction failed:', error);
+    const data = await extractForClip(archiveTab.id, tab.url);
+    return await handleContentExtracted(data, tab);
   } finally {
     // Close archive tab
     try {
@@ -2556,35 +2549,12 @@ async function handleMediumArticle(tab) {
       continue;
     }
 
-    // Service worked - extract content
-    const extractionPromise = new Promise((resolve, reject) => {
-      const timeoutId = setTimeout(() => {
-        pendingExtractions.delete(bypassTab.id);
-        reject(new Error('Content extraction timed out'));
-      }, 30000);
-
-      pendingExtractions.set(bypassTab.id, {
-        resolve: (data) => {
-          clearTimeout(timeoutId);
-          pendingExtractions.delete(bypassTab.id);
-          resolve(data);
-        },
-        reject: (error) => {
-          clearTimeout(timeoutId);
-          pendingExtractions.delete(bypassTab.id);
-          reject(error);
-        },
-        originalUrl: tab.url
-      });
-    });
-
+    let data;
     try {
-      await injectContentScript(bypassTab.id);
-      await extractionPromise;
-      console.log(`${service.name} content extraction completed`);
-      return; // Success - exit function
+      data = await extractForClip(bypassTab.id, tab.url);
     } catch (error) {
       console.error(`${service.name} extraction failed:`, error);
+      continue;
     } finally {
       try {
         await chrome.tabs.remove(bypassTab.id);
@@ -2592,11 +2562,13 @@ async function handleMediumArticle(tab) {
         console.warn('Failed to close tab:', e);
       }
     }
+    // A failed download must not trigger a second extraction and save.
+    return handleContentExtracted(data, tab);
   }
 
   // All services failed - fall back to direct page
   console.warn('All bypass services failed, clipping direct Medium page');
-  await injectContentScript(tab.id);
+  return handleContentExtracted(await extractForClip(tab.id), tab);
 }
 
 // Check if bypass service successfully loaded content
@@ -3697,7 +3669,21 @@ function getProcessingType(url, settings) {
   return 'standard';
 }
 
+let bulkInProgress = false;
 async function handleBulkClipTabs(windowId) {
+  if (bulkInProgress) {
+    showNotification('Bulk clip running', 'Wait for the current batch to finish.', 'icons/icon48.png');
+    return;
+  }
+  bulkInProgress = true;
+  try {
+    await runBulkClipTabs(windowId);
+  } finally {
+    bulkInProgress = false;
+  }
+}
+
+async function runBulkClipTabs(windowId) {
   console.log('Starting bulk clip for window:', windowId);
 
   // Reset state for new bulk clip
@@ -3745,7 +3731,7 @@ async function handleBulkClipTabs(windowId) {
   const fiveMinutesAgo = Date.now() - (5 * 60 * 1000);
   const recentlyClippedUrls = new Set(
     history
-      .filter(h => new Date(h.timestamp).getTime() > fiveMinutesAgo)
+      .filter(h => h.status === 'success' && h.url && new Date(h.timestamp).getTime() > fiveMinutesAgo)
       .map(h => h.url)
   );
 
@@ -3915,7 +3901,8 @@ async function handleBulkClipTabs(windowId) {
     duplicatesSkipped,
     clipped: successCount,
     failed: failCount,
-    status: 'success'
+    title: `Bulk clip (${successCount} saved, ${failCount} failed)`,
+    status: failCount ? 'failed' : 'success'
   });
 
   // Show completion notification
@@ -3946,14 +3933,9 @@ async function clipTabSmart(tab, settings) {
     return;
   }
 
-  // Check if this is a YouTube video
-  if (isYouTubeSite(tab.url)) {
-    await handleYouTubeVideo(tab);
-    return;
-  }
-
-  // Regular clipping
-  await injectContentScript(tab.id);
+  // Standard and YouTube pages both use content.js.
+  const data = await extractForClip(tab.id);
+  return handleContentExtracted(data, tab);
 }
 
 // Initialize auto-sync alarm on startup

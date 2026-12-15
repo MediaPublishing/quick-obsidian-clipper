@@ -1,0 +1,24 @@
+{
+  "version": "2.4.19",
+  "sourceHashes": {
+    "options-redesigned.html": "b8f7788e4d83c47b27bb6980b9e05a2842f91c47a5653200546ff36d8fd476e5",
+    "options.js": "9226b2c16d509551597141af1ed0f6840b514860ac7f3c4ee3d30742e7b29d49",
+    "options.css": "9e8a2d8e9e52e093fb8ede962ab842bcd50a23adc8796178e0536e9541a3cfc0",
+    "icons/icon128.png": "5e5b9c5701f3b5178d7ce7f425ff6521b1d73a1793e3c1cb4c0c74935e35dac2",
+    "scripts/capture-options-screenshot.cjs": "df9a86145daaefdb64acc36ef2b0a59581de2e1378d00b30baad90ee38a33ba0"
+  },
+  "assetHashes": {
+    "screenshotPng": "6a802d1ff8f775d36f96dda835a7c46ff2ded400375ef62d09657b92ca11daa0",
+    "screenshotJpg": "ca98b0df4569bd193b64dcbc9c15a1b8240f34ee29b307fbb6e0186b3cb2cf50",
+    "tilePng": "f29dbee93aaa7a18f1548f6337e74ac2cd7bfe1b7e6c3e4070e1b119895a398e",
+    "tileJpg": "71dd9642f249963c3c71ece4dea883fd32e7befa2c7867628041d9188c4d15a6"
+  },
+  "assertions": {
+    "storeViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "primaryActionsVisible": true,
+    "promoVersion": "v2.4.19"
+  }
+}

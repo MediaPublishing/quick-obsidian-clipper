@@ -78,7 +78,7 @@ const metadata = read('docs/store-listing/submission-metadata.md');
 assert(metadata.includes(expectedZip), 'Submission metadata points to the wrong ZIP');
 
 const landing = read('landing/app.js');
-assert(landing.includes('Version 2.4.17 is live in the Chrome Web Store'), 'Landing Store status is stale');
+assert(landing.includes('Version 2.4.18 is live in the Chrome Web Store'), 'Landing Store status is stale');
 assert(landing.includes(`manual version ${expectedVersion}`), 'Landing manual version is stale');
 
 const firstBuildHash = buildPackage();
@@ -145,5 +145,5 @@ console.log(JSON.stringify({
   assets: { screenshotPng, screenshotJpg, tilePng, tileJpg },
   screenshotHashes,
   captureManifestVerified: true,
-  landingVersions: { publicStore: '2.4.17', manualInstall: expectedVersion }
+  landingVersions: { publicStore: '2.4.18', manualInstall: expectedVersion }
 }, null, 2));

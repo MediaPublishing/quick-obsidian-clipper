@@ -7,7 +7,7 @@ function $(id) {
 function loadData() {
   chrome.storage.local.get(['settings', 'clippingHistory', 'clipperDownloadPath'], (result) => {
     const settings = result.settings || {};
-    const history = result.clippingHistory || [];
+    const history = (result.clippingHistory || []).filter(c => c.type !== 'bulk-clip-tabs');
     const detectedPath = settings.actualDownloadPath || result.clipperDownloadPath;
 
     // Remove loading state
@@ -922,24 +922,16 @@ if (bulkClipBtn) {
 
     try {
       // Send bulk clip message
-      chrome.runtime.sendMessage({
+      const result = await chrome.runtime.sendMessage({
         type: 'BULK_CLIP_TABS',
         windowId: currentWindow.id
       });
-
-      // Wait a bit then restore button
-      setTimeout(() => {
-        if (spanEl) spanEl.textContent = originalText;
-        btn.disabled = false;
-
-        // Refresh stats after bulk clip
-        setTimeout(() => {
-          loadData();
-        }, 3000);
-      }, 2000);
+      if (!result?.success) throw new Error(result?.error || 'Bulk clip did not finish.');
+      loadData();
 
     } catch (error) {
       alert('Bulk clip failed: ' + error.message);
+    } finally {
       if (spanEl) spanEl.textContent = originalText;
       btn.disabled = false;
     }

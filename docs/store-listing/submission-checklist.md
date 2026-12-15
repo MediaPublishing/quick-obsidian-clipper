@@ -1,13 +1,11 @@
 ---
-date: 2026-08-30
-status: v2.4.18-store-draft-uploaded-review-pending
+date: 2026-12-14
+status: v2.4.19-release-candidate
 ---
 
 # Quick Obsidian Clipper — Submission Checklist
 
-> Version `2.4.17` ist öffentlich im Chrome Web Store verfügbar. Der read-only Live-Check vom 2026-08-30 lieferte HTTP 200, Version `2.4.17` und Updated `August 29, 2026`.
-
-> Das Fehlerbehebungs-Update `2.4.18` ist lokal in Comet geladen und im Store-Dashboard als Draft hochgeladen. Published bleibt `2.4.17`; die Review-Submission ist noch nicht erfolgt. Die öffentliche Privacy Policy ist weiterhin veraltet und muss vor einer Submission aktualisiert werden.
+> Am 14. Dezember 2026 war 2.4.18 öffentlich im Chrome Web Store verfügbar. 2.4.19 korrigiert die Erfolgsmeldung und das Wiederholen fehlgeschlagener Bulk-Downloads.
 
 ---
 

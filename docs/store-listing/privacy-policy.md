@@ -1,7 +1,7 @@
 ---
 date: 2026-08-30
 status: release-candidate-copy
-version: 2.4.18
+version: 2.4.19
 ---
 
 # Quick Obsidian Clipper — Privacy Policy

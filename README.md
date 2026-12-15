@@ -257,6 +257,12 @@ cd quick-obsidian-clipper
 
 ## Changelog
 
+### v2.4.19 (2026-12-14)
+
+- Bulk clipping waits for completed downloads before showing success or automatically closing tabs.
+- Run Bulk Clip All Tabs again to retry failed saves. Pages saved in the last five minutes are skipped.
+- Run `node scripts/test-bulk-save.cjs` with Playwright available for the isolated Chromium regression test.
+
 ### v2.4.18 (2026-09-22)
 - Retry the packaged X handler after an X page replaces its main frame during navigation.
 - Stop cleanly when the source tab has closed instead of trying a nonexistent fallback file.
