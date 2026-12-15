@@ -1,100 +1,59 @@
 ---
-date: 2026-08-30
-status: release-candidate-copy
+date: 2026-12-14
+status: published-on-github-pages
 version: 2.4.19
 ---
 
-# Quick Obsidian Clipper — Privacy Policy
+# Quick Obsidian Clipper Privacy Policy
 
-*Last updated: 2026-08-30*
+*Last updated December 14, 2026*
 
----
+Quick Obsidian Clipper turns pages and posts you choose into Markdown files on your device. The extension processes the content in your browser. It does not send your clips, history, settings or X bookmark list to the developer. The optional services below can receive requests from your browser.
 
-## 1. Summary
+## What the extension reads
 
-Quick Obsidian Clipper does not collect or transmit clips, history, or settings to the developer. Extraction and Markdown creation happen locally in the browser. Optional features can open or navigate to x.com, archive.ph, or Freedium only when the user enables or triggers them, as described below.
+When you clip a page, the extension can read the page URL, title, text, selected text, author, dates, links, image addresses and other visible page information. Depending on the site, a clip may include a video transcript, a post's author and engagement counts, or text and citations you paste into the clipper.
 
----
+The Perplexity clipping window tries to read clipboard text when it opens to prefill the editor, subject to browser permissions. Review the text before saving. You can also paste it manually or use the clipboard button to save it directly.
 
-## 2. Data stored locally
+Bulk clipping reads the tabs in the current window to identify eligible pages. It uses their URLs, titles and icons to show progress. The extension checks the browser's download status to report success or failure and to close successfully clipped tabs if you select that option.
 
-The extension stores the following data in Chrome's local extension storage (`chrome.storage.local`) and your local filesystem:
+The extension requests `<all_urls>` so it can extract content across sites you choose to clip. When you activate a tab or a page loads, it can compare the URL with your clip history locally to display a saved badge. This check does not save the page as a clip.
 
-| Data | Purpose | Location |
-|---|---|---|
-| Extension settings (download path, duplicate-detection window, per-site handler preferences) | Persists your configuration | `chrome.storage.local` |
-| Clip history (URL, normalized URL, timestamp of each clip) | Powers duplicate detection and the history page | `chrome.storage.local` |
-| X bookmark sync state (enabled flag, interval, processed post IDs, counters, last result) | Avoids duplicate imports and reports sync progress | `chrome.storage.local` |
-| Clipped content (full Markdown file with page text, title, URL, date) | Your actual clip | Local filesystem (Downloads folder) |
+## X bookmark sync
 
-This locally stored data is not uploaded to the developer.
+Automatic sync is **off by default**. You can run a sync manually or enable recurring checks at your chosen interval. A scheduled check can run while you are using other tabs.
 
----
+The extension opens the bookmarks page and individual posts on `x.com` in background tabs using your existing signed-in browser session. X receives these page requests and can associate them with your account. The extension does not ask for your X password or copy your session cookies. It reads bookmarks to save posts locally. It does not post, like, add or remove bookmarks on your behalf.
 
-## 3. What the extension reads
+Saved files may contain post text, URLs, post IDs, author names, handles, timestamps, engagement counts and media links. The extension stores post IDs, progress, counters, timestamps and errors locally to resume interrupted work and avoid duplicate imports. It keeps up to 10,000 processed post IDs.
 
-When you trigger a clip, the extension:
+Turn off **Auto-Sync** to stop scheduled checks. **Reset X Sync History** clears the local tracking records and pending queue. It keeps your scheduling preference and can cause previously saved posts to be imported again. It does not change bookmarks on X or erase downloaded files.
 
-1. Reads the **current page's DOM** (title, URL, main content, author, images) via a content script injected into the active tab.
-2. Reads **tab metadata** (title, URL) when processing bulk clips.
+## Other connections
 
-For site-specific handlers:
+- **Archive.ph** is off by default. If enabled for a matching site, clipping can send the full page URL to `archive.ph` to look up or request an archive. A new snapshot may become publicly accessible. Avoid this option for private URLs or links containing access tokens.
+- **Freedium** is off by default. If you enable it, the browser may send the full URL of a Medium article to `freedium-mirror.cfd` to retrieve the article.
+- The settings page requests fonts from Google Fonts. The bulk status window can request page icons from their hosts. Like other web requests, these can disclose your IP address and browser information to the service receiving the request.
 
-- **YouTube**: Reads the video page DOM for title, description, and the transcript track (if present in the page source).
-- **Twitter/X**: Reads the tweet DOM for tweet text, author name, and engagement counters visible on the page.
-- **Perplexity**: Reads the search result DOM including source citations.
+These services handle requests under their own privacy policies. If you use a separate tool to sync your Downloads folder or Obsidian vault, that tool controls where copies of your files are sent.
 
-The extracted content is formatted locally and downloaded to your filesystem. Ordinary clipping does not upload the extracted Markdown to the developer.
+## Local storage and deletion
 
----
+The extension uses the browser's local extension storage (`chrome.storage.local`) for preferences, folder paths, site lists, X sync records and up to 2,000 history entries. Entries can include titles, URLs, timestamps, filenames, download IDs, results, error messages and batch summaries. The history supports duplicate checks, progress reports and access to saved files.
 
-## 4. Optional third-party features
+- Use **Clear History** on the history page to remove the local clip log. X sync tracking has its own reset control.
+- **Export Settings** can include the entire extension storage, including clip history, folder paths and X post IDs. Keep the exported file private. Importing a settings file can restore these records and preferences.
+- Clear extension storage or remove the extension to remove its local settings and records. Downloaded Markdown files and exported files remain on your device until you delete them separately. Your browser may also keep its own download and browsing history.
 
-**Archive.ph routing (optional, off by default)**
-If you enable this feature for specific sites, the extension will open a new browser tab to `archive.ph` and navigate to that URL on your behalf. This is an explicit user-initiated action. Archive.ph is an independent service; their privacy practices are governed by their own policy.
+## Data use
 
-**Freedium routing (optional, off by default)**
-If enabled for Medium, the extension redirects Medium URLs through `freedium.cfd` or `freedium-mirror.cfd`. Freedium is an independent service with its own privacy practices.
+The extension has no advertising, analytics or telemetry SDK. The developer does not sell user data or use it for advertising, credit or lending decisions. Use of data received from Google APIs follows the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements.
 
-**X bookmark sync (optional, off by default)**
-If enabled, the extension opens the X bookmarks page in your existing signed-in browser session, reads bookmarked posts visible in that page, and saves new clips locally. Processed post IDs and sync counters remain in local extension storage. The extension does not receive or store your X password or session cookie.
+## Children and policy changes
 
-These optional features are disabled by default. They contact the named service only after you enable or trigger them.
+The extension is not directed at children under 13. We will update this page if the extension's data practices change.
 
----
+## Contact
 
-## 5. No analytics or tracking
-
-The extension contains no analytics SDK, crash reporter, or telemetry of any kind.
-
----
-
-## 6. `<all_urls>` host permission
-
-The extension declares `<all_urls>` in its manifest. This is required so the content extractor can inject into any page you choose to clip and so optional bulk clipping and X bookmark sync can process user-selected or explicitly enabled pages. It does not passively monitor ordinary browsing.
-
----
-
-## 7. Data deletion
-
-- **Clip history and settings**: Remove the extension from Chrome, or clear extension storage via Chrome DevTools → Application → Extension Storage.
-- **Downloaded Markdown files**: Delete them from your Downloads folder like any other file.
-
----
-
-## 8. Children
-
-This extension is not directed at children under 13 and does not knowingly process their data.
-
----
-
-## 9. Changes
-
-If data practices change in a future version, this policy will be updated.
-
----
-
-## 10. Contact
-
-Repository: https://github.com/MediaPublishing/quick-obsidian-clipper
-Contact: webonomy@gmail.com
+For privacy questions, email [webonomy@gmail.com](mailto:webonomy@gmail.com). Please keep private clips and exported settings out of public issues on [GitHub](https://github.com/MediaPublishing/quick-obsidian-clipper).
